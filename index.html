@@ -1,0 +1,691 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Waveform — Music Player</title>
+<style>
+  :root {
+    --bg: #0d0f14;
+    --panel: #151823;
+    --panel-2: #1b1f2e;
+    --accent: #6c8cff;
+    --accent-2: #a06cff;
+    --text: #e8eaf2;
+    --text-dim: #8a90a5;
+    --border: #262b3d;
+    --danger: #ff5c7a;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    background: radial-gradient(1200px 800px at 20% -10%, #1a2036 0%, var(--bg) 55%);
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+  .player {
+    width: min(920px, 100%);
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    box-shadow: 0 30px 80px rgba(0,0,0,.55);
+    overflow: hidden;
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 18px 24px;
+    border-bottom: 1px solid var(--border);
+  }
+  .logo {
+    width: 36px; height: 36px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    display: grid; place-items: center;
+    font-size: 18px;
+  }
+  header h1 { font-size: 17px; font-weight: 600; }
+  header .sub { font-size: 12px; color: var(--text-dim); }
+  header .spacer { flex: 1; }
+
+  main {
+    display: grid;
+    grid-template-columns: 1.4fr 1fr;
+    min-height: 380px;
+  }
+  .now-playing {
+    padding: 28px 28px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    border-right: 1px solid var(--border);
+  }
+  .artwork {
+    width: 200px; height: 200px;
+    border-radius: 16px;
+    align-self: center;
+    background: linear-gradient(135deg, #2a3150, #171b2a);
+    display: grid; place-items: center;
+    position: relative;
+    overflow: hidden;
+    box-shadow: 0 14px 40px rgba(0,0,0,.45);
+  }
+  .artwork.playing { animation: pulse 2.4s ease-in-out infinite; }
+  @keyframes pulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.03); }
+  }
+  .artwork::before {
+    content: "";
+    position: absolute;
+    width: 140%; height: 140%;
+    background: conic-gradient(from 0deg, rgba(108,140,255,.25), transparent 40%, rgba(160,108,255,.25) 80%, transparent);
+    animation: spin 8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .artwork span { position: relative; font-size: 52px; }
+  .track-info { text-align: center; }
+  .track-info .title { font-size: 20px; font-weight: 650; }
+  .track-info .artist { font-size: 13px; color: var(--text-dim); margin-top: 4px; }
+  canvas#viz { width: 100%; height: 64px; display: block; border-radius: 8px; }
+
+  .progress-row { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+  input[type="range"] {
+    -webkit-appearance: none; appearance: none;
+    flex: 1; height: 5px; border-radius: 3px;
+    background: linear-gradient(to right, var(--accent) var(--fill, 0%), #2a2f45 var(--fill, 0%));
+    outline: none; cursor: pointer;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 13px; height: 13px; border-radius: 50%;
+    background: #fff; box-shadow: 0 0 0 3px rgba(108,140,255,.35);
+    cursor: pointer;
+  }
+  input[type="range"]::-moz-range-thumb {
+    width: 13px; height: 13px; border: none; border-radius: 50%;
+    background: #fff; box-shadow: 0 0 0 3px rgba(108,140,255,.35);
+    cursor: pointer;
+  }
+
+  .controls { display: flex; align-items: center; justify-content: center; gap: 14px; }
+  .btn {
+    background: none; border: none; color: var(--text);
+    cursor: pointer; border-radius: 10px;
+    width: 44px; height: 44px;
+    display: grid; place-items: center;
+    transition: background .15s, transform .1s;
+  }
+  .btn:hover { background: var(--panel-2); }
+  .btn:active { transform: scale(.92); }
+  .btn.small { width: 38px; height: 38px; color: var(--text-dim); }
+  .btn.small.active { color: var(--accent); }
+  .btn.play {
+    width: 60px; height: 60px; border-radius: 50%;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    box-shadow: 0 8px 24px rgba(108,140,255,.4);
+  }
+  .btn svg { width: 22px; height: 22px; fill: currentColor; }
+  .btn.play svg { width: 26px; height: 26px; }
+  .volume-row { display: flex; align-items: center; gap: 10px; padding: 0 6px; }
+  .volume-row .btn.small { width: 32px; height: 32px; }
+  .volume-row input[type="range"] { max-width: 130px; }
+
+  .playlist-pane { display: flex; flex-direction: column; min-width: 0; }
+  .playlist-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 18px; border-bottom: 1px solid var(--border);
+    font-size: 12px; color: var(--text-dim); text-transform: uppercase; letter-spacing: .08em;
+  }
+  .playlist-head button {
+    background: var(--panel-2); border: 1px solid var(--border); color: var(--text);
+    font-size: 12px; padding: 6px 12px; border-radius: 8px; cursor: pointer;
+  }
+  .playlist-head button:hover { border-color: var(--accent); }
+  ul.playlist { list-style: none; overflow-y: auto; flex: 1; }
+  ul.playlist li {
+    display: flex; align-items: center; gap: 12px;
+    padding: 12px 18px; cursor: pointer;
+    border-bottom: 1px solid rgba(38,43,61,.5);
+    transition: background .12s;
+  }
+  ul.playlist li:hover { background: var(--panel-2); }
+  ul.playlist li.current { background: rgba(108,140,255,.12); }
+  ul.playlist li .num { width: 20px; text-align: center; color: var(--text-dim); font-size: 12px; font-variant-numeric: tabular-nums; }
+  ul.playlist li .meta { flex: 1; min-width: 0; }
+  ul.playlist li .meta .name { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  ul.playlist li.current .meta .name { color: var(--accent); }
+  ul.playlist li .meta .dur { font-size: 12px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+  ul.playlist li .remove {
+    background: none; border: none; color: var(--text-dim);
+    cursor: pointer; font-size: 15px; padding: 4px 6px; border-radius: 6px;
+  }
+  ul.playlist li .remove:hover { color: var(--danger); }
+  .drop-hint {
+    margin: 12px 18px 16px; padding: 16px;
+    border: 1.5px dashed var(--border); border-radius: 12px;
+    text-align: center; font-size: 12px; color: var(--text-dim);
+    transition: border-color .15s, color .15s;
+  }
+  body.dragging .drop-hint, body.dragging main { border-color: var(--accent); }
+  body.dragging .drop-hint { color: var(--accent); border-color: var(--accent); }
+
+  footer {
+    padding: 10px 24px; border-top: 1px solid var(--border);
+    font-size: 11px; color: var(--text-dim); text-align: center;
+  }
+  kbd {
+    background: var(--panel-2); border: 1px solid var(--border);
+    border-radius: 4px; padding: 1px 5px; font-size: 10px; font-family: inherit;
+  }
+
+  @media (max-width: 720px) {
+    main { grid-template-columns: 1fr; }
+    .now-playing { border-right: none; border-bottom: 1px solid var(--border); }
+  }
+</style>
+</head>
+<body>
+<div class="player">
+  <header>
+    <div class="logo">♪</div>
+    <div>
+      <h1>Waveform</h1>
+      <div class="sub">a lightweight music player</div>
+    </div>
+    <div class="spacer"></div>
+  </header>
+
+  <main id="dropZone">
+    <section class="now-playing">
+      <div class="artwork" id="artwork"><span>🎵</span></div>
+      <div class="track-info">
+        <div class="title" id="trackTitle">Nothing playing</div>
+        <div class="artist" id="trackArtist">Pick a track to start</div>
+      </div>
+      <canvas id="viz"></canvas>
+      <div class="progress-row">
+        <span id="curTime">0:00</span>
+        <input type="range" id="seek" min="0" max="1000" value="0" step="1">
+        <span id="durTime">0:00</span>
+      </div>
+      <div class="controls">
+        <button class="btn small" id="shuffleBtn" title="Shuffle">🔀</button>
+        <button class="btn" id="prevBtn" title="Previous"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6L18 6v12z"/></svg></button>
+        <button class="btn play" id="playBtn" title="Play/Pause"><svg viewBox="0 0 24 24" id="playIcon"><path d="M8 5v14l11-7z"/></svg></button>
+        <button class="btn" id="nextBtn" title="Next"><svg viewBox="0 0 24 24"><path d="M16 6h2v12h-2zM6 6l8.5 6L6 18z"/></svg></button>
+        <button class="btn small" id="repeatBtn" title="Repeat">🔁</button>
+      </div>
+      <div class="volume-row">
+        <button class="btn small" id="muteBtn" title="Mute">🔊</button>
+        <input type="range" id="volume" min="0" max="100" value="80">
+      </div>
+    </section>
+
+    <aside class="playlist-pane">
+      <div class="playlist-head">
+        <span id="playlistCount">Playlist · 0 tracks</span>
+        <button id="addBtn">+ Add files</button>
+      </div>
+      <ul class="playlist" id="playlist"></ul>
+      <div class="drop-hint">Drag &amp; drop audio files anywhere to add them</div>
+      <input type="file" id="fileInput" accept="audio/*" multiple hidden>
+    </aside>
+  </main>
+
+  <footer>
+    <kbd>Space</kbd> play/pause · <kbd>←</kbd><kbd>→</kbd> seek · <kbd>↑</kbd><kbd>↓</kbd> volume · <kbd>M</kbd> mute
+  </footer>
+</div>
+
+<audio id="audio" preload="metadata"></audio>
+
+<script>
+"use strict";
+
+const audio = document.getElementById("audio");
+const els = {
+  title: document.getElementById("trackTitle"),
+  artist: document.getElementById("trackArtist"),
+  artwork: document.getElementById("artwork"),
+  playIcon: document.getElementById("playIcon"),
+  seek: document.getElementById("seek"),
+  curTime: document.getElementById("curTime"),
+  durTime: document.getElementById("durTime"),
+  volume: document.getElementById("volume"),
+  playlist: document.getElementById("playlist"),
+  playlistCount: document.getElementById("playlistCount"),
+  fileInput: document.getElementById("fileInput"),
+  viz: document.getElementById("viz"),
+  shuffleBtn: document.getElementById("shuffleBtn"),
+  repeatBtn: document.getElementById("repeatBtn"),
+  muteBtn: document.getElementById("muteBtn"),
+};
+
+let playlist = [];
+let currentIndex = -1;
+let shuffle = false;
+let repeatMode = 0; // 0 = off, 1 = all, 2 = one
+let lastVolume = 0.8;
+
+function fmt(s) {
+  if (!isFinite(s) || s < 0) s = 0;
+  const m = Math.floor(s / 60);
+  const sec = Math.floor(s % 60);
+  return m + ":" + String(sec).padStart(2, "0");
+}
+
+/* ---------- Web Audio graph for the visualizer ---------- */
+let audioCtx = null;
+let analyser = null;
+let vizData = null;
+
+function ensureAudioGraph() {
+  if (audioCtx) return;
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  audioCtx = new Ctx();
+  const src = audioCtx.createMediaElementSource(audio);
+  analyser = audioCtx.createAnalyser();
+  analyser.fftSize = 128;
+  vizData = new Uint8Array(analyser.frequencyBinCount);
+  src.connect(analyser);
+  analyser.connect(audioCtx.destination);
+}
+
+const canvas = els.viz;
+const ctx2d = canvas.getContext("2d");
+
+function drawViz() {
+  requestAnimationFrame(drawViz);
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  const dpr = window.devicePixelRatio || 1;
+  if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
+    canvas.width = w * dpr;
+    canvas.height = h * dpr;
+  }
+  ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx2d.clearRect(0, 0, w, h);
+  if (!analyser) {
+    ctx2d.fillStyle = "#2a2f45";
+    for (let i = 0; i < 32; i++) {
+      ctx2d.fillRect(i * (w / 32) + 2, h - 4, w / 32 - 4, 4);
+    }
+    return;
+  }
+  analyser.getByteFrequencyData(vizData);
+  const bars = 32;
+  const step = Math.floor(vizData.length / bars);
+  const bw = w / bars;
+  for (let i = 0; i < bars; i++) {
+    let v = 0;
+    for (let j = 0; j < step; j++) v = Math.max(v, vizData[i * step + j]);
+    const bh = Math.max(4, (v / 255) * h);
+    const grad = ctx2d.createLinearGradient(0, h - bh, 0, h);
+    grad.addColorStop(0, "#a06cff");
+    grad.addColorStop(1, "#6c8cff");
+    ctx2d.fillStyle = grad;
+    ctx2d.fillRect(i * bw + 2, h - bh, bw - 4, bh);
+  }
+}
+drawViz();
+
+/* ---------- Demo tracks (procedurally generated so the player works out of the box) ---------- */
+function encodeWav(channelData, sampleRate) {
+  const numCh = channelData.length;
+  const len = channelData[0].length;
+  const bytes = 44 + len * numCh * 2;
+  const buf = new ArrayBuffer(bytes);
+  const view = new DataView(buf);
+  const wstr = (off, s) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
+  wstr(0, "RIFF"); view.setUint32(4, bytes - 8, true); wstr(8, "WAVE");
+  wstr(12, "fmt "); view.setUint32(16, 16, true); view.setUint16(20, 1, true);
+  view.setUint16(22, numCh, true); view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * numCh * 2, true); view.setUint16(32, numCh * 2, true);
+  view.setUint16(34, 16, true);
+  wstr(36, "data"); view.setUint32(40, len * numCh * 2, true);
+  let off = 44;
+  for (let i = 0; i < len; i++) {
+    for (let c = 0; c < numCh; c++) {
+      view.setInt16(off, Math.max(-1, Math.min(1, channelData[c][i])) * 0x7fff, true);
+      off += 2;
+    }
+  }
+  return new Blob([buf], { type: "audio/wav" });
+}
+
+async function renderDemoTrack(name, tempo, notes, waveType) {
+  const Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  const sr = 44100;
+  const beat = 60 / tempo;
+  const total = notes.length * beat + 1;
+  const off = new Ctx(2, Math.ceil(total * sr), sr);
+  const comp = off.createDynamicsCompressor();
+  comp.connect(off.destination);
+  const gain = off.createGain();
+  gain.gain.value = 0.5;
+  gain.connect(comp);
+  notes.forEach((semi, i) => {
+    if (semi === null) return;
+    const t = i * beat;
+    const osc = off.createOscillator();
+    osc.type = waveType;
+    osc.frequency.value = 440 * Math.pow(2, (semi - 9) / 12);
+    const env = off.createGain();
+    env.gain.setValueAtTime(0.0001, t);
+    env.gain.exponentialRampToValueAtTime(0.6, t + 0.01);
+    env.gain.exponentialRampToValueAtTime(0.0001, t + beat * 0.9);
+    osc.connect(env);
+    env.connect(gain);
+    osc.start(t);
+    osc.stop(t + beat * 0.95);
+  });
+  const bass = off.createOscillator();
+  bass.type = "triangle";
+  const bassGain = off.createGain();
+  bassGain.gain.value = 0.18;
+  bass.frequency.value = 55;
+  bass.connect(bassGain);
+  bassGain.connect(comp);
+  bass.start(0);
+  bass.stop(total);
+  const rendered = await off.startRendering();
+  const blob = encodeWav([rendered.getChannelData(0), rendered.getChannelData(1)], sr);
+  return { name, artist: "Waveform Demos", blob };
+}
+
+const S = n => n;
+async function buildDemoTracks() {
+  const scale = [0, 2, 4, 5, 7, 9, 11, 12];
+  return Promise.all([
+    renderDemoTrack("Neon Drift", 112, [0,4,7,12,11,7,4,0, 2,5,9,14,12,9,5,2].map(S), "square"),
+    renderDemoTrack("Midnight Circuit", 96, [7,9,11,12,11,9,7,5, 4,5,7,9,7,5,4,2].map(S), "sawtooth"),
+    renderDemoTrack("Sunset Overdrive", 128, [12,11,9,7,9,11,12,14, 12,11,9,7,5,4,2,0].map(S), "triangle"),
+  ]);
+}
+
+/* ---------- Playlist management ---------- */
+function addTrack(track) {
+  playlist.push(track);
+  renderPlaylist();
+}
+
+function renderPlaylist() {
+  els.playlist.innerHTML = "";
+  playlist.forEach((t, i) => {
+    const li = document.createElement("li");
+    if (i === currentIndex) li.classList.add("current");
+    const num = document.createElement("span");
+    num.className = "num";
+    num.textContent = i === currentIndex ? "▶" : (i + 1);
+    const meta = document.createElement("div");
+    meta.className = "meta";
+    const name = document.createElement("div");
+    name.className = "name";
+    name.textContent = t.name;
+    const dur = document.createElement("div");
+    dur.className = "dur";
+    dur.textContent = t.duration != null ? fmt(t.duration) : "";
+    meta.appendChild(name);
+    meta.appendChild(dur);
+    const rm = document.createElement("button");
+    rm.className = "remove";
+    rm.title = "Remove";
+    rm.textContent = "✕";
+    rm.addEventListener("click", e => {
+      e.stopPropagation();
+      removeTrack(i);
+    });
+    li.appendChild(num);
+    li.appendChild(meta);
+    li.appendChild(rm);
+    li.addEventListener("click", () => playIndex(i));
+    els.playlist.appendChild(li);
+  });
+  els.playlistCount.textContent = "Playlist · " + playlist.length + " track" + (playlist.length === 1 ? "" : "s");
+}
+
+function removeTrack(i) {
+  const wasCurrent = i === currentIndex;
+  if (playlist[i] && playlist[i].blobUrl) URL.revokeObjectURL(playlist[i].blobUrl);
+  playlist.splice(i, 1);
+  if (wasCurrent) {
+    stop();
+    currentIndex = -1;
+    updateNowPlaying();
+    if (playlist.length) playIndex(Math.min(i, playlist.length - 1));
+  } else if (i < currentIndex) {
+    currentIndex--;
+  }
+  renderPlaylist();
+}
+
+function addFiles(files) {
+  let added = 0;
+  [...files].forEach(f => {
+    if (!f.type.startsWith("audio") && !/\.(mp3|ogg|wav|m4a|flac|aac|opus|webm)$/i.test(f.name)) return;
+    const track = { name: f.name.replace(/\.[^.]+$/, ""), artist: f.name.split(".").pop().toUpperCase() + " · local file", blobUrl: URL.createObjectURL(f), duration: null };
+    const probe = new Audio();
+    probe.preload = "metadata";
+    probe.src = track.blobUrl;
+    probe.addEventListener("loadedmetadata", () => {
+      track.duration = probe.duration;
+      renderPlaylist();
+    });
+    addTrack(track);
+    added++;
+  });
+  if (!added) return;
+  if (currentIndex === -1) playIndex(playlist.length - added);
+}
+
+/* ---------- Playback ---------- */
+function playIndex(i) {
+  if (i < 0 || i >= playlist.length) return;
+  if (!audio.src || playlist[i].blobUrl !== audio.src) {
+    audio.src = playlist[i].blobUrl;
+  }
+  currentIndex = i;
+  ensureAudioGraph();
+  if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+  audio.play().then(() => {
+    renderPlaylist();
+  }).catch(() => {});
+}
+
+function togglePlay() {
+  if (currentIndex === -1) {
+    if (playlist.length) playIndex(0);
+    return;
+  }
+  if (audio.paused) {
+    ensureAudioGraph();
+    if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+    audio.play().catch(() => {});
+  } else {
+    audio.pause();
+  }
+}
+
+function stop() {
+  audio.pause();
+  audio.removeAttribute("src");
+  audio.load();
+}
+
+function nextTrack(auto) {
+  if (!playlist.length) return;
+  let i;
+  if (repeatMode === 2 && auto) {
+    i = currentIndex;
+  } else if (shuffle) {
+    i = playlist.length === 1 ? currentIndex : (() => {
+      let n;
+      do { n = Math.floor(Math.random() * playlist.length); } while (n === currentIndex);
+      return n;
+    })();
+  } else {
+    i = currentIndex + 1;
+    if (i >= playlist.length) {
+      if (repeatMode >= 1 || !auto) i = 0;
+      else { stop(); currentIndex = -1; updateNowPlaying(); renderPlaylist(); return; }
+    }
+  }
+  playIndex(i);
+}
+
+function prevTrack() {
+  if (!playlist.length) return;
+  if (audio.currentTime > 3) {
+    audio.currentTime = 0;
+    return;
+  }
+  playIndex((currentIndex - 1 + playlist.length) % playlist.length);
+}
+
+function updateNowPlaying() {
+  const t = playlist[currentIndex];
+  if (!t) {
+    els.title.textContent = "Nothing playing";
+    els.artist.textContent = "Pick a track to start";
+    els.artwork.classList.remove("playing");
+    return;
+  }
+  els.title.textContent = t.name;
+  els.artist.textContent = t.artist;
+  document.title = t.name + " — Waveform";
+}
+
+/* ---------- UI events ---------- */
+document.getElementById("playBtn").addEventListener("click", togglePlay);
+document.getElementById("nextBtn").addEventListener("click", () => nextTrack(false));
+document.getElementById("prevBtn").addEventListener("click", prevTrack);
+
+els.shuffleBtn.addEventListener("click", () => {
+  shuffle = !shuffle;
+  els.shuffleBtn.classList.toggle("active", shuffle);
+});
+
+els.repeatBtn.addEventListener("click", () => {
+  repeatMode = (repeatMode + 1) % 3;
+  els.repeatBtn.classList.toggle("active", repeatMode > 0);
+  els.repeatBtn.textContent = repeatMode === 2 ? "🔂" : "🔁";
+  els.repeatBtn.title = "Repeat: " + ["off", "all", "one"][repeatMode];
+});
+
+function updateSeekFill() {
+  els.seek.style.setProperty("--fill", (els.seek.value / 10) + "%");
+}
+
+els.seek.addEventListener("input", () => {
+  if (isFinite(audio.duration)) {
+    audio.currentTime = (els.seek.value / 1000) * audio.duration;
+  }
+  updateSeekFill();
+});
+
+els.volume.addEventListener("input", () => {
+  audio.volume = els.volume.value / 100;
+  lastVolume = audio.volume || lastVolume;
+  els.muteBtn.textContent = audio.volume === 0 ? "🔇" : "🔊";
+  els.volume.style.setProperty("--fill", els.volume.value + "%");
+});
+
+els.muteBtn.addEventListener("click", () => {
+  if (audio.volume > 0) {
+    lastVolume = audio.volume;
+    audio.volume = 0;
+    els.volume.value = 0;
+  } else {
+    audio.volume = lastVolume || 0.8;
+    els.volume.value = audio.volume * 100;
+  }
+  els.muteBtn.textContent = audio.volume === 0 ? "🔇" : "🔊";
+  els.volume.style.setProperty("--fill", (audio.volume * 100) + "%");
+});
+
+document.getElementById("addBtn").addEventListener("click", () => els.fileInput.click());
+els.fileInput.addEventListener("change", () => {
+  addFiles(els.fileInput.files);
+  els.fileInput.value = "";
+});
+
+["dragenter", "dragover"].forEach(ev =>
+  document.addEventListener(ev, e => { e.preventDefault(); document.body.classList.add("dragging"); })
+);
+["dragleave", "drop"].forEach(ev =>
+  document.addEventListener(ev, e => {
+    e.preventDefault();
+    if (ev === "drop" && e.dataTransfer && e.dataTransfer.files.length) addFiles(e.dataTransfer.files);
+    document.body.classList.remove("dragging");
+  })
+);
+
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT" && e.target.type === "file") return;
+  switch (e.code) {
+    case "Space": e.preventDefault(); togglePlay(); break;
+    case "ArrowRight": if (isFinite(audio.duration)) audio.currentTime = Math.min(audio.duration, audio.currentTime + 5); break;
+    case "ArrowLeft": audio.currentTime = Math.max(0, audio.currentTime - 5); break;
+    case "ArrowUp": e.preventDefault(); els.volume.value = Math.min(100, Number(els.volume.value) + 5); els.volume.dispatchEvent(new Event("input")); break;
+    case "ArrowDown": e.preventDefault(); els.volume.value = Math.max(0, Number(els.volume.value) - 5); els.volume.dispatchEvent(new Event("input")); break;
+    case "KeyM": els.muteBtn.click(); break;
+    case "KeyN": nextTrack(false); break;
+    case "KeyP": prevTrack(); break;
+  }
+});
+
+/* ---------- Audio element events ---------- */
+audio.addEventListener("timeupdate", () => {
+  els.curTime.textContent = fmt(audio.currentTime);
+  if (isFinite(audio.duration) && audio.duration > 0) {
+    els.seek.value = Math.round((audio.currentTime / audio.duration) * 1000);
+    updateSeekFill();
+  }
+});
+
+audio.addEventListener("loadedmetadata", () => {
+  els.durTime.textContent = fmt(audio.duration);
+  const t = playlist[currentIndex];
+  if (t && t.duration == null) {
+    t.duration = audio.duration;
+    renderPlaylist();
+  }
+});
+
+audio.addEventListener("play", () => {
+  els.playIcon.innerHTML = '<path d="M6 5h4v14H6zm8 0h4v14h-4z"/>';
+  els.artwork.classList.add("playing");
+  updateNowPlaying();
+});
+
+audio.addEventListener("pause", () => {
+  els.playIcon.innerHTML = '<path d="M8 5v14l11-7z"/>';
+  els.artwork.classList.remove("playing");
+});
+
+audio.addEventListener("ended", () => nextTrack(true));
+
+/* ---------- Init ---------- */
+els.volume.dispatchEvent(new Event("input"));
+renderPlaylist();
+
+buildDemoTracks().then(tracks => {
+  tracks.forEach(t => {
+    t.blobUrl = URL.createObjectURL(t.blob);
+    addTrack(t);
+  });
+  if (currentIndex === -1) {
+    currentIndex = -1;
+    renderPlaylist();
+  }
+});
+</script>
+</body>
+</html>
