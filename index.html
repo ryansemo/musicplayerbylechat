@@ -592,12 +592,25 @@ function readTags(file) {
   });
 }
 
+const FANCY_MAP = {
+  "ꍏ":"a","ꌅ":"b","ꆇ":"c","ꀸ":"d","ꍟ":"e","ꊰ":"f","ꁅ":"g","ꃳ":"h","ꀤ":"i","ꀭ":"j","ꀘ":"k","꒒":"l","ꂵ":"m","ꈤ":"n","ꂦ":"o","ꉧ":"p","ꆦ":"q","ꋪ":"r","ꌗ":"s","꓄":"t","ꀎ":"u","ꐡ":"v","ꅐ":"w","ꋨ":"x","ꌩ":"y","ꂚ":"z",
+  "ᴀ":"a","ʙ":"b","ᴄ":"c","ᴅ":"d","ᴇ":"e","ꜰ":"f","ɢ":"g","ʜ":"h","ɪ":"i","ᴊ":"j","ᴋ":"k","ʟ":"l","ᴍ":"m","ɴ":"n","ᴏ":"o","ᴘ":"p","ǫ":"q","ʀ":"r","ꜱ":"s","ᴛ":"t","ᴜ":"u","ᴠ":"v","ᴡ":"w","ʏ":"y","ᴢ":"z"
+};
+
+function normalizeFancy(text) {
+  let t = text.replace(/[\u200b-\u200f\u2060\ufeff]/g, "");
+  t = [...t].map(ch => FANCY_MAP[ch] || ch).join("");
+  t = t.normalize("NFKC");
+  t = t.replace(/\p{M}+/gu, "");
+  return t.replace(/\s{2,}/g, " ").trim();
+}
+
 async function applyAutoName(track) {
   if (!track.file) return;
   const tags = await readTags(track.file);
   if (tags && tags.title) {
-    track.name = tags.title;
-    if (tags.artist) track.artist = tags.artist;
+    track.name = normalizeFancy(tags.title);
+    if (tags.artist) track.artist = normalizeFancy(tags.artist);
   } else {
     const info = nameFromFile(track.file.name);
     track.name = info.name;
