@@ -340,8 +340,8 @@ function fmt(s) {
 
 /* ---------- Web Audio graph for the visualizer + equalizer ---------- */
 const EQ_BANDS = [
-  { f: 60, label: "60" },
-  { f: 230, label: "230" },
+  { f: 60, label: "Bass" },
+  { f: 230, label: "Drum" },
   { f: 910, label: "1k" },
   { f: 3600, label: "3.6k" },
   { f: 14000, label: "14k" },
@@ -933,16 +933,17 @@ function buildEqSliders() {
     input.max = 12;
     input.step = 1;
     input.value = eqGains[i];
-    input.title = eqGains[i] + " dB";
+    input.title = b.f + " Hz · " + eqGains[i] + " dB";
     input.addEventListener("input", () => {
       eqGains[i] = Number(input.value);
-      input.title = eqGains[i] + " dB";
+      input.title = b.f + " Hz · " + eqGains[i] + " dB";
       document.getElementById("eqPreset").value = "custom";
       applyEqGains();
       saveEqSettings();
     });
     const lab = document.createElement("span");
     lab.textContent = b.label;
+    lab.title = b.f + " Hz";
     band.appendChild(input);
     band.appendChild(lab);
     wrap.appendChild(band);
