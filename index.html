@@ -163,11 +163,17 @@
   ul.playlist li .meta .name { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   ul.playlist li.current .meta .name { color: var(--accent); }
   ul.playlist li .meta .dur { font-size: 12px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
-  ul.playlist li .remove {
+  ul.playlist li .rename, ul.playlist li .remove {
     background: none; border: none; color: var(--text-dim);
     cursor: pointer; font-size: 15px; padding: 4px 6px; border-radius: 6px;
   }
+  ul.playlist li .rename:hover { color: var(--accent); }
   ul.playlist li .remove:hover { color: var(--danger); }
+  ul.playlist li .name-input {
+    font: inherit; font-size: 14px; color: var(--text);
+    background: var(--panel-2); border: 1px solid var(--accent); border-radius: 6px;
+    padding: 2px 6px; width: 100%; outline: none;
+  }
   .drop-hint {
     margin: 12px 18px 16px; padding: 16px;
     border: 1.5px dashed var(--border); border-radius: 12px;
@@ -429,11 +435,20 @@ function renderPlaylist() {
     const name = document.createElement("div");
     name.className = "name";
     name.textContent = t.name;
+    name.title = "Double-click to rename";
     const dur = document.createElement("div");
     dur.className = "dur";
     dur.textContent = t.duration != null ? fmt(t.duration) : "";
     meta.appendChild(name);
     meta.appendChild(dur);
+    const rn = document.createElement("button");
+    rn.className = "rename";
+    rn.title = "Rename";
+    rn.textContent = "✎";
+    rn.addEventListener("click", e => {
+      e.stopPropagation();
+      startRename(i, name);
+    });
     const rm = document.createElement("button");
     rm.className = "remove";
     rm.title = "Remove";
@@ -444,11 +459,43 @@ function renderPlaylist() {
     });
     li.appendChild(num);
     li.appendChild(meta);
+    li.appendChild(rn);
     li.appendChild(rm);
+    name.addEventListener("dblclick", () => startRename(i, name));
     li.addEventListener("click", () => playIndex(i));
     els.playlist.appendChild(li);
   });
   els.playlistCount.textContent = "Playlist · " + playlist.length + " track" + (playlist.length === 1 ? "" : "s");
+}
+
+function startRename(i, nameEl) {
+  if (nameEl.querySelector("input")) return;
+  nameEl.textContent = "";
+  const input = document.createElement("input");
+  input.className = "name-input";
+  input.type = "text";
+  input.value = playlist[i].name;
+  nameEl.appendChild(input);
+  input.focus();
+  input.select();
+  let done = false;
+  const commit = save => {
+    if (done) return;
+    done = true;
+    if (save) {
+      const v = input.value.trim();
+      if (v) playlist[i].name = v;
+    }
+    renderPlaylist();
+    if (i === currentIndex) updateNowPlaying();
+  };
+  input.addEventListener("keydown", e => {
+    e.stopPropagation();
+    if (e.key === "Enter") commit(true);
+    else if (e.key === "Escape") commit(false);
+  });
+  input.addEventListener("blur", () => commit(true));
+  input.addEventListener("click", e => e.stopPropagation());
 }
 
 function removeTrack(i) {
@@ -628,7 +675,7 @@ els.fileInput.addEventListener("change", () => {
 );
 
 document.addEventListener("keydown", e => {
-  if (e.target.tagName === "INPUT" && e.target.type === "file") return;
+  if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
   switch (e.code) {
     case "Space": e.preventDefault(); togglePlay(); break;
     case "ArrowRight": if (isFinite(audio.duration)) audio.currentTime = Math.min(audio.duration, audio.currentTime + 5); break;
