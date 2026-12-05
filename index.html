@@ -138,6 +138,37 @@
   .volume-row .btn.small { width: 32px; height: 32px; }
   .volume-row input[type="range"] { max-width: 130px; }
 
+  .eq-panel {
+    display: none;
+    border-top: 1px solid var(--border);
+    padding-top: 16px;
+  }
+  .eq-panel.open { display: block; }
+  .eq-head {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 12px; color: var(--text-dim); margin-bottom: 12px; padding: 0 6px;
+  }
+  .eq-head label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+  .eq-head select {
+    background: var(--panel-2); color: var(--text);
+    border: 1px solid var(--border); border-radius: 6px;
+    padding: 4px 8px; font-size: 12px; outline: none; cursor: pointer;
+  }
+  .eq-sliders { display: flex; gap: 10px; justify-content: space-around; }
+  .eq-band { display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 10px; color: var(--text-dim); }
+  .eq-band input[type="range"] {
+    -webkit-appearance: slider-vertical; appearance: slider-vertical;
+    writing-mode: vertical-lr; direction: rtl;
+    flex: none; width: 26px; height: 92px;
+    background: #2a2f45; border-radius: 3px;
+  }
+  .eq-band input[type="range"]::-webkit-slider-thumb {
+    width: 14px; height: 9px; border-radius: 3px;
+  }
+  .eq-band input[type="range"]::-moz-range-thumb {
+    width: 14px; height: 9px; border-radius: 3px;
+  }
+
   .playlist-pane { display: flex; flex-direction: column; min-width: 0; }
   .playlist-head {
     display: flex; align-items: center; justify-content: space-between;
@@ -207,6 +238,7 @@
       <div class="sub">a lightweight music player</div>
     </div>
     <div class="spacer"></div>
+    <button class="btn small" id="eqToggle" title="Equalizer">🎚</button>
   </header>
 
   <main id="dropZone">
@@ -232,6 +264,21 @@
       <div class="volume-row">
         <button class="btn small" id="muteBtn" title="Mute">🔊</button>
         <input type="range" id="volume" min="0" max="100" value="80">
+      </div>
+      <div class="eq-panel" id="eqPanel">
+        <div class="eq-head">
+          <label><input type="checkbox" id="eqEnabled"> Equalizer</label>
+          <select id="eqPreset">
+            <option value="flat">Flat</option>
+            <option value="bass">Bass Boost</option>
+            <option value="vocal">Vocal</option>
+            <option value="rock">Rock</option>
+            <option value="electronic">Electronic</option>
+            <option value="treble">Treble Boost</option>
+            <option value="custom">Custom</option>
+          </select>
+        </div>
+        <div class="eq-sliders" id="eqSliders"></div>
       </div>
     </section>
 
@@ -291,20 +338,70 @@ function fmt(s) {
   return m + ":" + String(sec).padStart(2, "0");
 }
 
-/* ---------- Web Audio graph for the visualizer ---------- */
+/* ---------- Web Audio graph for the visualizer + equalizer ---------- */
+const EQ_BANDS = [
+  { f: 60, label: "60" },
+  { f: 230, label: "230" },
+  { f: 910, label: "1k" },
+  { f: 3600, label: "3.6k" },
+  { f: 14000, label: "14k" },
+];
+const EQ_PRESETS = {
+  flat: [0, 0, 0, 0, 0],
+  bass: [7, 5, 0, -1, -2],
+  vocal: [-2, -1, 3, 4, 1],
+  rock: [4, 2, -2, 3, 4],
+  electronic: [6, 3, -1, 2, 5],
+  treble: [-2, -1, 0, 3, 7],
+};
+const EQ_KEY = "waveform-eq";
+let eqFilters = [];
+let eqEnabled = false;
+let eqGains = [0, 0, 0, 0, 0];
 let audioCtx = null;
 let analyser = null;
 let vizData = null;
+
+function loadEqSettings() {
+  try {
+    const s = JSON.parse(localStorage.getItem(EQ_KEY));
+    if (!s) return;
+    if (Array.isArray(s.gains) && s.gains.length === EQ_BANDS.length) eqGains = s.gains.map(g => Math.max(-12, Math.min(12, Number(g) || 0)));
+    eqEnabled = !!s.enabled;
+  } catch (_) {}
+}
+
+function saveEqSettings() {
+  try { localStorage.setItem(EQ_KEY, JSON.stringify({ gains: eqGains, enabled: eqEnabled })); } catch (_) {}
+}
+
+function applyEqGains() {
+  if (!audioCtx) return;
+  eqFilters.forEach((f, i) => f.gain.setTargetAtTime(eqEnabled ? eqGains[i] : 0, audioCtx.currentTime, 0.04));
+}
 
 function ensureAudioGraph() {
   if (audioCtx) return;
   const Ctx = window.AudioContext || window.webkitAudioContext;
   audioCtx = new Ctx();
   const src = audioCtx.createMediaElementSource(audio);
+  eqFilters = EQ_BANDS.map((b, i) => {
+    const f = audioCtx.createBiquadFilter();
+    f.type = i === 0 ? "lowshelf" : (i === EQ_BANDS.length - 1 ? "highshelf" : "peaking");
+    f.frequency.value = b.f;
+    if (f.type === "peaking") f.Q.value = 1;
+    f.gain.value = eqEnabled ? eqGains[i] : 0;
+    return f;
+  });
   analyser = audioCtx.createAnalyser();
   analyser.fftSize = 128;
   vizData = new Uint8Array(analyser.frequencyBinCount);
-  src.connect(analyser);
+  let node = src;
+  eqFilters.forEach(f => {
+    node.connect(f);
+    node = f;
+  });
+  node.connect(analyser);
   analyser.connect(audioCtx.destination);
 }
 
@@ -804,6 +901,59 @@ els.muteBtn.addEventListener("click", () => {
 
 document.getElementById("addBtn").addEventListener("click", () => els.fileInput.click());
 document.getElementById("autoNameBtn").addEventListener("click", autoRenameAll);
+
+document.getElementById("eqToggle").addEventListener("click", () => {
+  document.getElementById("eqPanel").classList.toggle("open");
+});
+
+document.getElementById("eqEnabled").addEventListener("change", e => {
+  eqEnabled = e.target.checked;
+  applyEqGains();
+  saveEqSettings();
+});
+
+document.getElementById("eqPreset").addEventListener("change", e => {
+  const p = EQ_PRESETS[e.target.value];
+  if (!p) return;
+  eqGains = [...p];
+  buildEqSliders();
+  applyEqGains();
+  saveEqSettings();
+});
+
+function buildEqSliders() {
+  const wrap = document.getElementById("eqSliders");
+  wrap.innerHTML = "";
+  EQ_BANDS.forEach((b, i) => {
+    const band = document.createElement("div");
+    band.className = "eq-band";
+    const input = document.createElement("input");
+    input.type = "range";
+    input.min = -12;
+    input.max = 12;
+    input.step = 1;
+    input.value = eqGains[i];
+    input.title = eqGains[i] + " dB";
+    input.addEventListener("input", () => {
+      eqGains[i] = Number(input.value);
+      input.title = eqGains[i] + " dB";
+      document.getElementById("eqPreset").value = "custom";
+      applyEqGains();
+      saveEqSettings();
+    });
+    const lab = document.createElement("span");
+    lab.textContent = b.label;
+    band.appendChild(input);
+    band.appendChild(lab);
+    wrap.appendChild(band);
+  });
+}
+
+loadEqSettings();
+buildEqSliders();
+document.getElementById("eqEnabled").checked = eqEnabled;
+const savedPreset = Object.keys(EQ_PRESETS).find(k => EQ_PRESETS[k].every((g, i) => g === eqGains[i]));
+document.getElementById("eqPreset").value = savedPreset || "custom";
 els.fileInput.addEventListener("change", () => {
   addFiles(els.fileInput.files);
   els.fileInput.value = "";
