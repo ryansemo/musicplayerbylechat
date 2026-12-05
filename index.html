@@ -521,6 +521,7 @@ function nameFromFile(f) {
   let clean = f.name.replace(/\.[^.]+$/, "");
   clean = clean.replace(/^\s*\d{1,3}\s*[-._)\]]\s*/, "");
   clean = clean.replace(/_+/g, " ");
+  clean = clean.replace(/\d{5,}/g, "");
   clean = clean.replace(/[\(\[]((\s*(hq|hd|4k|official|remaster(ed)?(\s+(in\s+)?\d{4})?|\d{4}\s+remaster(ed)?|lyrics?|music|audio|video|full\s+song|visualizer)\s*)+)[\)\]]/gi, "");
   clean = clean.replace(/\s*[-–—|]\s*(official|lyrics?|audio|video|remaster(ed)?|full\s+song).*$/i, "");
   let prev;
@@ -528,10 +529,11 @@ function nameFromFile(f) {
     prev = clean;
     clean = clean.replace(/\s+(hq|hd|4k|official|remaster(ed)?|lyrics?|audio|video|full\s+song|visualizer)\s*$/i, "");
   } while (clean !== prev);
+  clean = clean.replace(/\s*[-–—|]+\s*$/, "").replace(/^\s*[-–—|]+\s*/, "");
   clean = clean.replace(/\s{2,}/g, " ").trim();
   const m = clean.match(/^(.{1,60}?)\s+[-–—]\s+(.+)$/);
   if (m) return { name: m[2].trim(), artist: m[1].trim() };
-  return { name: clean || f.name, artist: ext + " · local file" };
+  return { name: clean || f.name.replace(/\.[^.]+$/, ""), artist: ext + " · local file" };
 }
 
 function parseId3Tags(buf) {
