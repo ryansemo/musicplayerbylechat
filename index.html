@@ -487,7 +487,12 @@ function startRename(i, nameEl) {
     done = true;
     if (save) {
       const v = input.value.trim();
-      if (v) playlist[i].name = v;
+      if (v) {
+        const track = playlist[i];
+        saveOverride(track.file ? track.file.name : "demo:" + track.name, v);
+        track.name = v;
+        track.locked = true;
+      }
     }
     renderPlaylist();
     if (i === currentIndex) updateNowPlaying();
@@ -580,6 +585,21 @@ function parseId3Tags(buf) {
   return null;
 }
 
+const OVERRIDES_KEY = "waveform-name-overrides";
+
+function loadOverrides() {
+  try { return JSON.parse(localStorage.getItem(OVERRIDES_KEY)) || {}; }
+  catch (_) { return {}; }
+}
+
+function saveOverride(key, name) {
+  try {
+    const o = loadOverrides();
+    o[key.toLowerCase()] = name;
+    localStorage.setItem(OVERRIDES_KEY, JSON.stringify(o));
+  } catch (_) {}
+}
+
 function readTags(file) {
   return new Promise(resolve => {
     const r = new FileReader();
@@ -606,7 +626,7 @@ function normalizeFancy(text) {
 }
 
 async function applyAutoName(track) {
-  if (!track.file) return;
+  if (!track.file || track.locked) return;
   const tags = await readTags(track.file);
   if (tags && tags.title) {
     track.name = normalizeFancy(tags.title);
@@ -640,10 +660,17 @@ function addFiles(files) {
       renderPlaylist();
     });
     addTrack(track);
-    applyAutoName(track).then(() => {
-      if (playlist[currentIndex] === track) updateNowPlaying();
+    const saved = loadOverrides()[f.name.toLowerCase()];
+    if (saved) {
+      track.name = saved;
+      track.locked = true;
       renderPlaylist();
-    });
+    } else {
+      applyAutoName(track).then(() => {
+        if (playlist[currentIndex] === track) updateNowPlaying();
+        renderPlaylist();
+      });
+    }
     added++;
   });
   if (!added) return;
@@ -843,14 +870,13 @@ els.volume.dispatchEvent(new Event("input"));
 renderPlaylist();
 
 buildDemoTracks().then(tracks => {
+  const overrides = loadOverrides();
   tracks.forEach(t => {
     t.blobUrl = URL.createObjectURL(t.blob);
+    const saved = overrides["demo:" + t.name.toLowerCase()];
+    if (saved) { t.name = saved; t.locked = true; }
     addTrack(t);
   });
-  if (currentIndex === -1) {
-    currentIndex = -1;
-    renderPlaylist();
-  }
 });
 </script>
 </body>
