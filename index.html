@@ -788,15 +788,18 @@ function addFiles(files) {
 /* ---------- Playback ---------- */
 function playIndex(i) {
   if (i < 0 || i >= playlist.length) return;
-  if (!audio.src || playlist[i].blobUrl !== audio.src) {
+  const wanted = new URL(playlist[i].blobUrl, location.href).href;
+  if (audio.currentSrc !== wanted) {
     audio.src = playlist[i].blobUrl;
+    audio.load();
   }
   currentIndex = i;
   ensureAudioGraph();
   if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
-  audio.play().then(() => {
-    renderPlaylist();
-  }).catch(() => {});
+  audio.play().catch(err => {
+    console.error("Playback failed:", err);
+    els.artist.textContent = "⚠ couldn't play — try a hard refresh (Ctrl+Shift+R)";
+  });
 }
 
 function togglePlay() {
@@ -1026,6 +1029,14 @@ audio.addEventListener("pause", () => {
 });
 
 audio.addEventListener("ended", () => nextTrack(true));
+
+audio.addEventListener("error", () => {
+  const t = playlist[currentIndex];
+  if (!t) return;
+  console.error("Audio load error:", audio.error);
+  els.artist.textContent = "⚠ failed to load " + t.name + " — check connection, then replay";
+  els.artwork.classList.remove("playing");
+});
 
 /* ---------- Init ---------- */
 els.volume.dispatchEvent(new Event("input"));
