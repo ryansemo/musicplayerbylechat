@@ -578,6 +578,7 @@ function startRename(i, nameEl) {
 
 function removeTrack(i) {
   const wasCurrent = i === currentIndex;
+  if (playlist[i] && playlist[i].dbId) dbDeleteTrack(playlist[i].dbId).catch(err => console.error("deleting saved song failed:", err));
   if (playlist[i] && playlist[i].blobUrl) URL.revokeObjectURL(playlist[i].blobUrl);
   playlist.splice(i, 1);
   if (wasCurrent) {
@@ -722,6 +723,9 @@ function addFiles(files) {
     if (!f.type.startsWith("audio") && !/\.(mp3|ogg|wav|m4a|flac|aac|opus|webm)$/i.test(f.name)) return;
     const info = nameFromFile(f);
     const track = { name: info.name, artist: info.artist, blobUrl: URL.createObjectURL(f), duration: null, file: f };
+    dbAddTrack({ name: track.name, artist: info.artist, fileName: f.name, blob: f })
+      .then(id => { track.dbId = id; })
+      .catch(err => console.error("saving song failed:", err));
     const probe = new Audio();
     probe.preload = "metadata";
     probe.src = track.blobUrl;
@@ -1028,6 +1032,69 @@ renderPlaylist();
     renderPlaylist();
   });
 })();
+
+/* ---------- Saved songs (IndexedDB) ---------- */
+const DB_NAME = "sinebloom-player";
+function openDB() {
+  return new Promise((res, rej) => {
+    const rq = indexedDB.open(DB_NAME, 1);
+    rq.onupgradeneeded = () => rq.result.createObjectStore("tracks", { keyPath: "id", autoIncrement: true });
+    rq.onsuccess = () => res(rq.result);
+    rq.onerror = () => rej(rq.error);
+  });
+}
+async function dbAddTrack(rec) {
+  const db = await openDB();
+  return new Promise((res, rej) => {
+    const tx = db.transaction("tracks", "readwrite");
+    const rq = tx.objectStore("tracks").add(rec);
+    rq.onsuccess = () => res(rq.result);
+    tx.onerror = () => rej(tx.error);
+  });
+}
+async function dbDeleteTrack(id) {
+  const db = await openDB();
+  return new Promise((res, rej) => {
+    const tx = db.transaction("tracks", "readwrite");
+    const rq = tx.objectStore("tracks").delete(id);
+    rq.onsuccess = () => res();
+    tx.onerror = () => rej(tx.error);
+  });
+}
+async function dbAllTracks() {
+  const db = await openDB();
+  return new Promise((res, rej) => {
+    const rq = db.transaction("tracks").objectStore("tracks").getAll();
+    rq.onsuccess = () => res(rq.result || []);
+    rq.onerror = () => rej(rq.error);
+  });
+}
+
+function restoreSavedTracks() {
+  dbAllTracks().then(recs => {
+    const overrides = loadOverrides();
+    recs.forEach(r => {
+      const track = { name: r.name, artist: r.artist || "uploaded", blobUrl: URL.createObjectURL(r.blob), duration: null, dbId: r.id };
+      const saved = overrides[(r.fileName || "").toLowerCase()];
+      if (saved) { track.name = saved; track.locked = true; }
+      addTrack(track);
+      const probe = new Audio();
+      probe.preload = "metadata";
+      probe.src = track.blobUrl;
+      probe.addEventListener("loadedmetadata", () => {
+        track.duration = probe.duration;
+        renderPlaylist();
+      });
+      if (!saved) {
+        applyAutoName(track).then(() => {
+          if (playlist[currentIndex] === track) updateNowPlaying();
+          renderPlaylist();
+        });
+      }
+    });
+  }).catch(err => console.error("restoring saved songs failed:", err));
+}
+restoreSavedTracks();
 
 buildDemoTracks().then(tracks => {
   const overrides = loadOverrides();
