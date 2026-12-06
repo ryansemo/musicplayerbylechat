@@ -12,7 +12,10 @@
     --faint: #2a2a30;
     --hair: rgba(255,255,255,.08);
   }
-  * { margin: 0; padding: 0; box-sizing: border-box; }
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  ::selection { background: rgba(255,255,255,.22); }
+  :focus { outline: none; }
+  :focus-visible { outline: 1px solid rgba(255,255,255,.45); outline-offset: 2px; }
   html, body { height: 100%; }
   body {
     font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
