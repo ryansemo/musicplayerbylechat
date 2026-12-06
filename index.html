@@ -44,6 +44,8 @@
     transition: color .15s, background .15s;
   }
   .ghost:hover { color: var(--text); background: rgba(255,255,255,.05); }
+  .ghost.active { color: var(--text); }
+  input[type="checkbox"] { accent-color: #f2f2f4; }
 
   .stage { text-align: center; padding-top: 8px; }
   .artwork {
@@ -127,11 +129,14 @@
   .eq-band input[type="range"] {
     -webkit-appearance: slider-vertical; appearance: slider-vertical;
     writing-mode: vertical-lr; direction: rtl;
-    flex: none; width: 22px; height: 84px;
+    flex: none; width: 18px; height: 84px;
     background: var(--faint); border-radius: 2px;
+    transition: opacity .2s;
   }
-  .eq-band input[type="range"]::-webkit-slider-thumb { width: 12px; height: 8px; border-radius: 2px; }
-  .eq-band input[type="range"]::-moz-range-thumb { width: 12px; height: 8px; border-radius: 2px; }
+  .eq-band input[type="range"]::-webkit-slider-thumb { width: 12px; height: 5px; border-radius: 2px; }
+  .eq-band input[type="range"]::-moz-range-thumb { width: 12px; height: 5px; border-radius: 2px; }
+  .eq-band .db { font-size: 9px; color: var(--dim); min-height: 11px; font-variant-numeric: tabular-nums; }
+  .eq-panel.off .eq-sliders { opacity: .3; pointer-events: none; }
 
   .list-head {
     display: flex; align-items: center;
@@ -865,12 +870,18 @@ document.getElementById("addBtn").addEventListener("click", () => els.fileInput.
 document.getElementById("browseLink").addEventListener("click", () => els.fileInput.click());
 document.getElementById("autoNameBtn").addEventListener("click", autoRenameAll);
 
-document.getElementById("eqToggle").addEventListener("click", () => {
-  document.getElementById("eqPanel").classList.toggle("open");
+document.getElementById("eqToggle").addEventListener("click", function () {
+  const open = document.getElementById("eqPanel").classList.toggle("open");
+  this.classList.toggle("active", open);
 });
+
+function syncEqOffState() {
+  document.getElementById("eqPanel").classList.toggle("off", !eqEnabled);
+}
 
 document.getElementById("eqEnabled").addEventListener("change", e => {
   eqEnabled = e.target.checked;
+  syncEqOffState();
   applyEqGains();
   saveEqSettings();
 });
@@ -904,10 +915,16 @@ function buildEqSliders() {
       applyEqGains();
       saveEqSettings();
     });
+    const db = document.createElement("span");
+    db.className = "db";
+    const showDb = v => (v > 0 ? "+" : "") + v;
+    db.textContent = showDb(eqGains[i]);
+    input.addEventListener("input", () => { db.textContent = showDb(eqGains[i]); });
     const lab = document.createElement("span");
     lab.textContent = b.label;
     lab.title = b.f + " Hz";
     band.appendChild(input);
+    band.appendChild(db);
     band.appendChild(lab);
     wrap.appendChild(band);
   });
@@ -916,6 +933,7 @@ function buildEqSliders() {
 loadEqSettings();
 buildEqSliders();
 document.getElementById("eqEnabled").checked = eqEnabled;
+syncEqOffState();
 const savedPreset = Object.keys(EQ_PRESETS).find(k => EQ_PRESETS[k].every((g, i) => g === eqGains[i]));
 document.getElementById("eqPreset").value = savedPreset || "custom";
 els.fileInput.addEventListener("change", () => {
