@@ -1031,6 +1031,20 @@ audio.addEventListener("ended", () => nextTrack(true));
 els.volume.dispatchEvent(new Event("input"));
 renderPlaylist();
 
+(function () {
+  const track = { name: "Rezonanse", artist: "ryansemo · original", blobUrl: "songs/rezonanse.mp3", duration: null };
+  const saved = loadOverrides()["demo:rezonanse"];
+  if (saved) { track.name = saved; track.locked = true; }
+  addTrack(track);
+  const probe = new Audio();
+  probe.preload = "metadata";
+  probe.src = track.blobUrl;
+  probe.addEventListener("loadedmetadata", () => {
+    track.duration = probe.duration;
+    renderPlaylist();
+  });
+})();
+
 buildDemoTracks().then(tracks => {
   const overrides = loadOverrides();
   tracks.forEach(t => {
