@@ -1014,8 +1014,8 @@ els.volume.dispatchEvent(new Event("input"));
 renderPlaylist();
 
 (function () {
-  const track = { name: "Rezonanse", artist: "ryansemo · original", blobUrl: "songs/rezonanse.mp3", duration: null };
-  const saved = loadOverrides()["demo:rezonanse"];
+  const track = { name: "Sinebloom", artist: "ryansemo · original", blobUrl: "songs/rezonanse.mp3", duration: null };
+  const saved = loadOverrides()["demo:sinebloom"] || loadOverrides()["demo:rezonanse"];
   if (saved) { track.name = saved; track.locked = true; }
   addTrack(track);
   const probe = new Audio();
